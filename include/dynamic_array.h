@@ -7,7 +7,7 @@
 template<typename T>
 class dynamic_array {
 private:
-    per_object_memory_resource* mr_;  
+    std::pmr::polymorphic_allocator<T> allocator_;  
     T* data_;
     size_t size_;
     size_t capacity_;
@@ -16,10 +16,10 @@ public:
     using iterator = dynamic_array_iterator<T>;
     
     explicit dynamic_array(per_object_memory_resource* mr = nullptr) 
-        : mr_(mr), data_(nullptr), size_(0), capacity_(0) {}
+        : allocator_(mr), data_(nullptr), size_(0), capacity_(0) {}
     
     dynamic_array(const dynamic_array& other) 
-        : mr_(other.mr_), data_(nullptr), size_(0), capacity_(0) {
+        : allocator_(other.allocator_), data_(nullptr), size_(0), capacity_(0) {
         reserve(other.size_);
         for (size_t i = 0; i < other.size_; ++i) {
             push_back(other.data_[i]);
@@ -40,8 +40,8 @@ public:
     ~dynamic_array() {
         clear();
         if (data_) {
-            if (mr_) {
-                mr_->deallocate(data_, capacity_ * sizeof(T), alignof(T));
+            if (allocator_.resource()) {
+                allocator_.deallocate(data_, capacity_);
             } else {
                 ::operator delete(data_);
             }
@@ -102,7 +102,7 @@ public:
         if (new_capacity <= capacity_) return;
         
         T* new_data = static_cast<T*>(
-            mr_ ? mr_->allocate(new_capacity * sizeof(T), alignof(T))
+            allocator_.resource() ? allocator_.allocate(new_capacity)
                 : ::operator new(new_capacity * sizeof(T))
         );
         
@@ -112,8 +112,8 @@ public:
         }
         
         if (data_) {
-            if (mr_) {
-                mr_->deallocate(data_, capacity_ * sizeof(T), alignof(T));
+            if (allocator_.resource()) {
+                allocator_.deallocate(data_, capacity_);
             } else {
                 ::operator delete(data_);
             }
